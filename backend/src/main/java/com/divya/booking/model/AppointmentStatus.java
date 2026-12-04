@@ -2,5 +2,7 @@ package com.divya.booking.model;
 
 public enum AppointmentStatus {
     BOOKED,
-    CANCELLED
+    CANCELLED,
+    COMPLETED,
+    NO_SHOW
 }

@@ -21,7 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Booking and cancelling, with the rules that keep the calendar correct. */
+/** Booking, cancelling and marking visits, with the rules that keep the calendar correct. */
 @Service
 public class BookingService {
 
@@ -38,7 +38,7 @@ public class BookingService {
     public List<SlotCalculator.Slot> slots(Long doctorId, LocalDate date) {
         Doctor doctor = activeDoctor(doctorId);
         Set<LocalTime> taken = new HashSet<>();
-        for (Appointment a : appointments.findByDoctorIdAndDateAndStatus(doctorId, date, AppointmentStatus.BOOKED)) {
+        for (Appointment a : appointments.findByDoctorIdAndDateAndStatusNot(doctorId, date, AppointmentStatus.CANCELLED)) {
             taken.add(a.getTime());
         }
         return SlotCalculator.slotsForDay(doctor.getStartTime(), doctor.getEndTime(),
@@ -83,40 +83,85 @@ public class BookingService {
         } catch (DataIntegrityViolationException e) {
             throw taken();
         }
-        return view(a, patient);
+        return view(a);
     }
 
+    /** Cancel: the patient who booked it, the doctor it is with, or an admin. */
     @Transactional
     public AppointmentView cancel(User user, Long appointmentId) {
-        Appointment a = appointments.findById(appointmentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
-        boolean admin = user.getRole() == Role.ROLE_ADMIN;
-        if (!admin && !a.getUserId().equals(user.getId())) {
+        Appointment a = find(appointmentId);
+        if (!mayManage(user, a)) {
             // Same message as "not found", so people cannot find out which ids exist
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found");
         }
         if (a.getStatus() == AppointmentStatus.CANCELLED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This appointment is already cancelled.");
         }
-        if (!LocalDateTime.of(a.getDate(), a.getTime()).isAfter(LocalDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This appointment has already passed.");
+        if (a.getStatus() != AppointmentStatus.BOOKED || !hasNotStarted(a)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This appointment can no longer be cancelled.");
         }
         a.setStatus(AppointmentStatus.CANCELLED);
         a.setSlotKey(null);   // frees the slot for someone else
         appointments.save(a);
-        return view(a, user);
+        return view(a);
+    }
+
+    /** A doctor sets Completed or No-show, only for their own visit, and only after it has started. */
+    @Transactional
+    public AppointmentView mark(User doctorUser, Long appointmentId, AppointmentStatus newStatus) {
+        if (newStatus != AppointmentStatus.COMPLETED && newStatus != AppointmentStatus.NO_SHOW) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose Completed or No-show.");
+        }
+        Doctor doctor = doctorOf(doctorUser);
+        Appointment a = find(appointmentId);
+        if (!a.getDoctorId().equals(doctor.getId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found");
+        }
+        if (a.getStatus() != AppointmentStatus.BOOKED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a booked appointment can be marked.");
+        }
+        if (hasNotStarted(a)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can mark a visit only after its time has started.");
+        }
+        a.setStatus(newStatus);   // the slotKey stays, so the slot stays used
+        appointments.save(a);
+        return view(a);
     }
 
     @Transactional(readOnly = true)
     public List<AppointmentView> mine(User user) {
         return appointments.findByUserIdOrderByDateDescTimeDesc(user.getId())
-                .stream().map(a -> view(a, user)).toList();
+                .stream().map(this::view).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<AppointmentView> all(User admin) {
+    public List<AppointmentView> schedule(User doctorUser) {
+        Doctor doctor = doctorOf(doctorUser);
+        return appointments.findByDoctorIdOrderByDateAscTimeAsc(doctor.getId())
+                .stream().map(this::view).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AppointmentView> all() {
         return appointments.findAllByOrderByDateDescTimeDesc()
-                .stream().map(a -> view(a, admin)).toList();
+                .stream().map(this::view).toList();
+    }
+
+    private Doctor doctorOf(User user) {
+        return doctors.findByUserId(user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "This login is not linked to a doctor."));
+    }
+
+    private boolean mayManage(User user, Appointment a) {
+        if (user.getRole() == Role.ROLE_ADMIN || a.getUserId().equals(user.getId())) {
+            return true;
+        }
+        return doctors.findByUserId(user.getId()).map(d -> d.getId().equals(a.getDoctorId())).orElse(false);
+    }
+
+    private Appointment find(Long id) {
+        return appointments.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
     }
 
     private Doctor activeDoctor(Long id) {
@@ -128,10 +173,15 @@ public class BookingService {
         return new ResponseStatusException(HttpStatus.CONFLICT, "Sorry, someone just booked this slot. Please pick another.");
     }
 
-    private AppointmentView view(Appointment a, User viewer) {
-        boolean future = LocalDateTime.of(a.getDate(), a.getTime()).isAfter(LocalDateTime.now());
-        boolean canCancel = a.getStatus() == AppointmentStatus.BOOKED && future;
+    private boolean hasNotStarted(Appointment a) {
+        return LocalDateTime.of(a.getDate(), a.getTime()).isAfter(LocalDateTime.now());
+    }
+
+    private AppointmentView view(Appointment a) {
+        boolean booked = a.getStatus() == AppointmentStatus.BOOKED;
+        boolean future = hasNotStarted(a);
         return new AppointmentView(a.getId(), a.getDoctorId(), a.getDoctorName(), a.getSpecialty(),
-                a.getPatientName(), a.getDate(), a.getTime(), a.getStatus().name(), canCancel);
+                a.getPatientName(), a.getDate(), a.getTime(), a.getStatus().name(),
+                booked && future, booked && !future);
     }
 }

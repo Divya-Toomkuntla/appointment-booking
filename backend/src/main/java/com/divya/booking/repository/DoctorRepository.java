@@ -10,4 +10,5 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
     List<Doctor> findByActiveTrueOrderByNameAsc();
     List<Doctor> findAllByOrderByNameAsc();
     Optional<Doctor> findByIdAndActiveTrue(Long id);
+    Optional<Doctor> findByUserId(Long userId);
 }

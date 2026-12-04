@@ -57,3 +57,6 @@ export function showDate(key) { // "2026-12-01" -> "Tue, 1 Dec 2026"
   const [y, m, d] = key.split('-').map(Number)
   return new Date(y, m - 1, d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+export const STATUS_LABEL = { BOOKED: 'Booked', CANCELLED: 'Cancelled', COMPLETED: 'Completed', NO_SHOW: 'No-show' }
+export const ROLE_HOME = { ROLE_ADMIN: '#/admin', ROLE_DOCTOR: '#/doctor', ROLE_PATIENT: '#/mine' }

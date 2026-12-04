@@ -8,6 +8,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDate;
@@ -53,6 +55,7 @@ public class Appointment {
     private LocalTime time;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)   // plain text column, so new values never need a table change
     @Column(nullable = false, length = 20)
     private AppointmentStatus status = AppointmentStatus.BOOKED;
 

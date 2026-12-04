@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, showDate, showTime } from '../api.js'
+import { api, showDate, showTime, STATUS_LABEL } from '../api.js'
 
 const EMPTY = { name: '', specialty: '', startTime: '09:00', endTime: '13:00', slotMinutes: 30 }
 
@@ -8,12 +8,16 @@ export default function Admin() {
   const [appts, setAppts] = useState(null)
   const [form, setForm] = useState(EMPTY)
   const [editing, setEditing] = useState(null)   // id of the doctor being changed
+  const [stats, setStats] = useState(null)
+  const [loginFor, setLoginFor] = useState(null)   // id of the doctor getting a login
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' })
   const [error, setError] = useState('')
 
   async function load() {
     try {
       setDoctors(await api('/api/admin/doctors'))
       setAppts(await api('/api/admin/appointments'))
+      setStats(await api('/api/admin/stats'))
     } catch (e) { setError(e.message) }
   }
   useEffect(() => { load() }, [])
@@ -44,6 +48,16 @@ export default function Admin() {
     load()
   }
 
+  async function createLogin(e) {
+    e.preventDefault()
+    setError('')
+    try {
+      await api(`/api/admin/doctors/${loginFor}/login`, { method: 'POST', body: loginForm })
+      setLoginFor(null); setLoginForm({ email: '', password: '' })
+      load()
+    } catch (err) { setError(err.message) }
+  }
+
   async function cancel(a) {
     if (!window.confirm(`Cancel ${a.patientName}'s visit with ${a.doctorName}?`)) return
     try { await api(`/api/admin/appointments/${a.id}/cancel`, { method: 'POST' }) } catch (e) { setError(e.message) }
@@ -56,6 +70,16 @@ export default function Admin() {
     <section>
       <h1>Manage the clinic</h1>
       {error && <p className="error" role="alert">{error}</p>}
+
+      {stats && (
+        <div className="stats">
+          <div><b>{stats.today}</b><span>today</span></div>
+          <div><b>{stats.booked}</b><span>booked</span></div>
+          <div><b>{stats.completed}</b><span>completed</span></div>
+          <div><b>{stats.noShow}</b><span>no-show</span></div>
+          <div><b>{stats.cancelled}</b><span>cancelled</span></div>
+        </div>
+      )}
 
       <h2>{editing ? 'Change doctor' : 'Add a doctor'}</h2>
       <form onSubmit={save} className="grid-form">
@@ -77,9 +101,19 @@ export default function Admin() {
             <div><b>{d.name}</b> <span className="muted">{d.specialty}</span><br />
               {showTime(d.startTime)} to {showTime(d.endTime)}, {d.slotMinutes} min</div>
             <div className="row-end">
+              {d.loginEmail
+                ? <span className="muted">Login: {d.loginEmail}</span>
+                : <button className="ghost" onClick={() => { setLoginFor(loginFor === d.id ? null : d.id); setLoginForm({ email: '', password: '' }) }}>Create login</button>}
               <button className="ghost" onClick={() => edit(d)}>Edit</button>
               <button className="ghost" onClick={() => toggle(d)}>{d.active ? 'Hide' : 'Show'}</button>
             </div>
+            {loginFor === d.id && (
+              <form onSubmit={createLogin} className="grid-form login-form">
+                <label>Doctor's email<input type="email" value={loginForm.email} onChange={e => setLoginForm({ ...loginForm, email: e.target.value })} required /></label>
+                <label>Password (6+ characters)<input type="text" minLength={6} value={loginForm.password} onChange={e => setLoginForm({ ...loginForm, password: e.target.value })} required /></label>
+                <div className="form-actions"><button className="primary">Create login</button></div>
+              </form>
+            )}
           </li>
         ))}
       </ul>
@@ -88,10 +122,10 @@ export default function Admin() {
       {appts.length === 0 && <p className="muted">No appointments yet.</p>}
       <ul className="rows">
         {appts.map(a => (
-          <li key={a.id} className={a.status === 'CANCELLED' ? 'row done' : 'row'}>
+          <li key={a.id} className={a.status === 'BOOKED' ? 'row' : 'row done'}>
             <div><b>{a.patientName}</b> with {a.doctorName}<br />{showDate(a.date)} at {showTime(a.time)}</div>
             <div className="row-end">
-              <span className={'tag ' + a.status.toLowerCase()}>{a.status === 'BOOKED' ? 'Booked' : 'Cancelled'}</span>
+              <span className={'tag ' + a.status.toLowerCase()}>{STATUS_LABEL[a.status] || a.status}</span>
               {a.canCancel && <button className="ghost" onClick={() => cancel(a)}>Cancel</button>}
             </div>
           </li>

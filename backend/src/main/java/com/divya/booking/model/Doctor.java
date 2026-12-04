@@ -38,6 +38,13 @@ public class Doctor {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** The doctor's own login (a user with ROLE_DOCTOR). null until the admin creates one. */
+    @Column
+    private Long userId;
+
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getName() { return name; }

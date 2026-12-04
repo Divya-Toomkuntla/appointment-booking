@@ -34,7 +34,7 @@ public class DoctorController {
     public List<DoctorView> list() {
         return doctors.findByActiveTrueOrderByNameAsc().stream()
                 .map(d -> new DoctorView(d.getId(), d.getName(), d.getSpecialty(), d.getStartTime(),
-                        d.getEndTime(), d.getSlotMinutes(), d.isActive()))
+                        d.getEndTime(), d.getSlotMinutes(), d.isActive(), null))
                 .toList();
     }
 

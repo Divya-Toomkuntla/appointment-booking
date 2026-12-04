@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, showDate, showTime } from '../api.js'
+import { api, showDate, showTime, STATUS_LABEL } from '../api.js'
 
 export default function MyAppointments() {
   const [list, setList] = useState(null)
@@ -24,13 +24,13 @@ export default function MyAppointments() {
       {list.length === 0 && <p className="muted">You have nothing booked yet. <a href="#/">Find a doctor</a>.</p>}
       <ul className="rows">
         {list.map(a => (
-          <li key={a.id} className={a.status === 'CANCELLED' ? 'row done' : 'row'}>
+          <li key={a.id} className={a.status === 'BOOKED' ? 'row' : 'row done'}>
             <div>
               <b>{a.doctorName}</b> <span className="muted">{a.specialty}</span><br />
               {showDate(a.date)} at {showTime(a.time)}
             </div>
             <div className="row-end">
-              <span className={'tag ' + a.status.toLowerCase()}>{a.status === 'BOOKED' ? 'Booked' : 'Cancelled'}</span>
+              <span className={'tag ' + a.status.toLowerCase()}>{STATUS_LABEL[a.status] || a.status}</span>
               {a.canCancel && <button className="ghost" onClick={() => cancel(a)}>Cancel</button>}
             </div>
           </li>

@@ -10,8 +10,8 @@ import java.util.List;
 
 public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
 
-    /** Times already taken for one doctor on one day (cancelled ones do not count). */
-    List<Appointment> findByDoctorIdAndDateAndStatus(Long doctorId, LocalDate date, AppointmentStatus status);
+    /** Times taken for one doctor on one day (cancelled ones do not count). */
+    List<Appointment> findByDoctorIdAndDateAndStatusNot(Long doctorId, LocalDate date, AppointmentStatus status);
 
     boolean existsBySlotKey(String slotKey);
 
@@ -20,5 +20,11 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     List<Appointment> findByUserIdOrderByDateDescTimeDesc(Long userId);
 
+    List<Appointment> findByDoctorIdOrderByDateAscTimeAsc(Long doctorId);
+
     List<Appointment> findAllByOrderByDateDescTimeDesc();
+
+    long countByStatus(AppointmentStatus status);
+
+    long countByDateAndStatusNot(LocalDate date, AppointmentStatus status);
 }
